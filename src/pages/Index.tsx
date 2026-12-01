@@ -7,10 +7,7 @@ import {
   getCompatibleAudioCodecs, getCompatibleVideoCodecs,
   type ConvertSettings, defaultSettings,
 } from '@/constants/converterOptions';
-import {
-  checkFfmpegServer, convertWithFFmpeg, repairSampleWithFFmpeg, requestAbort, resetFFmpeg,
-  getFfmpegServerErrorCode, isFfmpegRequestCancelled,
-} from '@/services/ffmpegServer';
+import { convertWithFFmpeg, repairSampleWithFFmpeg, requestAbort, resetFFmpeg, isFfmpegWarningLog, isFfmpegErrorLog } from '@/services/ffmpegConverter';
 import { SAMPLE_MEDIA_ACCEPT, SAMPLE_REPAIR_ACTION, SAMPLE_REPAIR_GROUP, selectSampleMedia } from '@/services/sampleRepair';
 import { Button } from '@/components/ui/button';
 import { isUpdatePending, UPDATE_PENDING_EVENT } from '@/lib/appVersion';
@@ -234,7 +231,7 @@ const PreviewOverlay: React.FC<{
   content: string;
   onClose: () => void;
 }> = ({ kind, content, onClose }) => {
-  const title = kind === 'jsom' ? 'JSON 指示書' : 'FFmpegサーバー リクエスト';
+  const title = kind === 'jsom' ? 'JSON 指示書' : 'FFmpeg.wasm コマンド';
 
 
   const shareAsCode = async () => {
@@ -368,7 +365,7 @@ const TitleWithCodeDownload: React.FC<{ jsonContent: string; ffmpegContent: stri
       >
         <option value="" disabled>コードをダウンロード</option>
         <option value="json">JSON</option>
-        <option value="ffmpeg">FFmpegサーバー</option>
+        <option value="ffmpeg">FFmpeg.wasm</option>
       </select>
     </div>
   );
@@ -399,28 +396,6 @@ const Index: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState('');
   const [ffmpegCommand, setFfmpegCommand] = useState('');
   const [batteryWarning, setBatteryWarning] = useState(false);
-  const [serverState, setServerState] = useState<'sending' | 'ready' | 'error'>('sending');
-
-  const prepareServer = useCallback(async () => {
-    setServerState('sending');
-    try {
-      await checkFfmpegServer();
-      setServerState('ready');
-      return true;
-    } catch {
-      setServerState('error');
-      return false;
-    }
-  }, []);
-
-  useEffect(() => {
-    void prepareServer();
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) void prepareServer();
-    };
-    window.addEventListener('pageshow', onPageShow);
-    return () => window.removeEventListener('pageshow', onPageShow);
-  }, [prepareServer]);
 
   
   // Preview fullscreen overlays
@@ -582,7 +557,7 @@ const Index: React.FC = () => {
   };
 
   const handleSampleRepair = async () => {
-    if (!repairInputFile || !sampleFile || converting || serverState !== 'ready') return;
+    if (!repairInputFile || !sampleFile || converting) return;
     setRepairing(true);
     setConverting(true);
     setProgress(0);
@@ -596,12 +571,9 @@ const Index: React.FC = () => {
       setConvertedFilename(filename);
       setConvertedResults([{ url: result.url, filename }]);
     } catch (error) {
-      if (isFfmpegRequestCancelled(error)) {
-        setStatusMessage('キャンセルしました');
-      } else {
-        setStatusMessage('修復に失敗しました。');
-        window.alert(`エラーが発生しました。\n${getFfmpegServerErrorCode(error)}`);
-      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('キャンセル')) setStatusMessage('キャンセルしました');
+      else { setStatusMessage('修復に失敗しました。'); window.alert(message); }
     } finally {
       setRepairing(false);
       setConverting(false);
@@ -610,7 +582,7 @@ const Index: React.FC = () => {
 
   const handleConvert = async () => {
     const everyFileHasFormat = files.length > 0 && files.every((_, i) => perFileFormats[i]);
-    if (files.length === 0 || serverState !== 'ready') return;
+    if (files.length === 0) return;
     if (!selectedFormat && !everyFileHasFormat) return;
 
     if (batteryWarning) {
@@ -621,9 +593,17 @@ const Index: React.FC = () => {
     setProgress(0);
     setConvertedUrl(null);
     setConvertedResults([]);
-    setStatusMessage('外部FFmpegサーバーに接続中...');
+    setStatusMessage('FFmpeg WASM エンジンを初期化中...');
 
+    const ffmpegLogs: string[] = [];
     const results: { url: string; filename: string }[] = [];
+
+    // Warnings are only collected — never block the conversion (no dialogs, no aborts)
+    const handleLog = (msg: string) => {
+      if (ffmpegLogs.length > 2000) ffmpegLogs.shift();
+      ffmpegLogs.push(msg);
+      if (isFfmpegWarningLog(msg)) console.warn('[ffmpeg warning]', msg);
+    };
 
     try {
       for (let i = 0; i < files.length; i++) {
@@ -641,7 +621,7 @@ const Index: React.FC = () => {
           settings,
           fileIsVideo,
           (pct) => setProgress(((i + pct / 100) / files.length) * 100),
-          undefined,
+          handleLog,
           (status) => setStatusMessage(status),
           (cmd) => setFfmpegCommand(cmd),
         );
@@ -659,14 +639,30 @@ const Index: React.FC = () => {
 
       setProgress(100);
       setStatusMessage('変換完了！ダウンロードできます');
-    } catch (error) {
-      if (isFfmpegRequestCancelled(error)) {
+    } catch (err: any) {
+      console.error('FFmpeg conversion error:', err);
+      const rawMsg = typeof err === 'string' ? err : (err?.message || '');
+      const errorMsg = rawMsg.includes('エラーコード:') || rawMsg.includes('キャンセル')
+        ? rawMsg
+        : `エラーコード: ${rawMsg ? `${err?.name || 'Error'}（変換前後の処理で例外が発生しました）\n詳細: ${rawMsg}` : 'ERR_UNKNOWN_NO_DETAIL（詳細が返されずに停止しました）'}`;
+
+      if (errorMsg.includes('キャンセル')) {
         setStatusMessage('キャンセルしました');
+        setConverting(false);
         return;
       }
-      setStatusMessage('変換に失敗しました。');
 
-      window.alert(`エラーが発生しました。\n${getFfmpegServerErrorCode(error)}`);
+      setStatusMessage('エラーを解析中...');
+      const errorLines = ffmpegLogs.filter(isFfmpegErrorLog).slice(-5);
+
+      window.alert(
+        [
+          translateFfmpegError(errorMsg),
+          '',
+          errorMsg,
+          ...errorLines.filter(l => !errorMsg.includes(l)),
+        ].filter(Boolean).join('\n')
+      );
 
 
 
@@ -793,16 +789,16 @@ const Index: React.FC = () => {
         setProgress(0);
         setStatusMessage('FFmpegを初期化中...');
         setConverting(true);
-        // Let the initializing dialog render before contacting the server.
+        // Let the initializing dialog render before the synchronous reset runs.
         setTimeout(() => {
-          void resetFFmpeg().then(() => {
-            window.alert('初期化が完了しました。');
-          }).catch(error => {
-            window.alert(`エラーが発生しました。\n${getFfmpegServerErrorCode(error)}`);
-          }).finally(() => {
-            setConverting(false);
-            setStatusMessage('');
-          });
+          try {
+            resetFFmpeg();
+          } catch {
+            // Ignore reset failures; the next conversion will recreate the engine.
+          }
+          setConverting(false);
+          setStatusMessage('');
+          window.alert('初期化が完了しました。');
         }, 100);
         break;
     }
@@ -889,7 +885,7 @@ const Index: React.FC = () => {
             options: moreMenuSections[0].options.map(o => ({
               label: o.label,
               value: o.value,
-              disabled: o.value === 'retry' && (converting || serverState !== 'ready' || !selectedFormat || files.length === 0),
+              disabled: o.value === 'retry' && (converting || !selectedFormat || files.length === 0),
             })),
           }]}
         >
@@ -902,22 +898,11 @@ const Index: React.FC = () => {
       </div>
 
       {/* Header: title (long-press → code download) */}
-      <div className="w-full flex flex-col items-start mb-8">
+      <div className="w-full flex items-center justify-start mb-8">
         <TitleWithCodeDownload
           jsonContent={jsomInstructions}
-          ffmpegContent={ffmpegCommand || 'サーバーリクエストはまだ生成されていません。'}
+          ffmpegContent={ffmpegCommand || 'コマンドはまだ生成されていません。'}
         />
-        <div className="mt-2 flex min-h-7 items-center gap-2" aria-live="polite" aria-atomic="true">
-          {serverState === 'sending' && (
-            <span
-              className="h-[18px] w-[18px] animate-spin rounded-full border-2 border-muted-foreground/30 border-t-primary"
-              aria-hidden="true"
-            />
-          )}
-          <p className="text-muted-foreground text-[22px]">
-            {serverState === 'sending' ? 'HTTPリクエストを送信中' : serverState === 'ready' ? '準備完了' : '準備に失敗しました'}
-          </p>
-        </div>
       </div>
 
       {files.length > 0 && (
@@ -1021,7 +1006,7 @@ const Index: React.FC = () => {
             {sampleFile && <p className="text-muted-foreground text-xl break-all py-2" aria-live="assertive">サンプル：{sampleFile.name}</p>}
             {repairInputFile && sampleFile && (
               <>
-                <Button onClick={handleSampleRepair} disabled={converting || serverState !== 'ready'}
+                <Button onClick={handleSampleRepair} disabled={converting}
                   className="w-full h-auto min-h-14 rounded-none py-3.5 text-[31px] border-b border-primary-foreground/20">開始</Button>
               </>
             )}
@@ -1065,8 +1050,8 @@ const Index: React.FC = () => {
         )}
 
         {files.length > 0 && formatsReady && !converting && !convertedUrl && (
-          <button onClick={handleConvert} disabled={serverState !== 'ready'}
-            className="w-full py-3.5 bg-primary text-primary-foreground text-[31px] font-semibold active:opacity-80 transition-opacity disabled:opacity-50"
+          <button onClick={handleConvert}
+            className="w-full py-3.5 bg-primary text-primary-foreground text-[31px] font-semibold active:opacity-80 transition-opacity"
             style={{ borderRadius: 0 }}>
             変換
           </button>
