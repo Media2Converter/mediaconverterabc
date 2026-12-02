@@ -281,12 +281,13 @@ export async function repairSampleWithFFmpeg(
   const outputName = `${file.name.replace(/\.[^.]+$/, '')}_repaired.${referenceExt}`;
   try {
     const form = new FormData();
+    form.append('format', referenceExt);
     form.append('file', file, file.name);
     form.append('sample', reference, reference.name);
     form.append('operation', 'sample_repair');
     form.append('streamCopy', 'true');
     form.append('outputFilename', outputName);
-    onCommand?.(`POST ${API_ROOT}/repair\n\n${JSON.stringify({ operation: 'sample_repair', streamCopy: true, outputFilename: outputName }, null, 2)}`);
+    onCommand?.(`POST ${API_ROOT}/repair\n\n${JSON.stringify({ format: referenceExt, operation: 'sample_repair', streamCopy: true, outputFilename: outputName }, null, 2)}`);
     const result = await postMedia('/repair', form, outputName, '外部FFmpegサーバーで修復中...', onProgress, onStatus);
     onStatus?.('修復が完了しました。');
     return result;
