@@ -256,8 +256,8 @@ export async function convertWithFFmpeg(
     form.append('format', outputFormat);
     form.append('settings', settingsJson);
     form.append('file', file, file.name);
-    onCommand?.(`POST ${API_ROOT}/\n\n${JSON.stringify({ file: file.name, format: outputFormat, settings: settings ?? {} }, null, 2)}`);
-    const result = await postMedia('/', form, outputName, '外部FFmpegサーバーで変換中...', onProgress, onStatus);
+    onCommand?.(`POST ${API_ROOT}/convert\n\n${JSON.stringify({ file: file.name, format: outputFormat, settings: settings ?? {} }, null, 2)}`);
+    const result = await postMedia('/convert', form, outputName, '外部FFmpegサーバーで変換中...', onProgress, onStatus);
     onStatus?.('変換完了！');
     return result;
   } finally {
