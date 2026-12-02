@@ -235,8 +235,8 @@ function postMedia(
 export async function convertWithFFmpeg(
   file: File,
   format: string,
-  settings: ConvertSettings,
-  isVideo: boolean,
+  _settings: ConvertSettings,
+  _isVideo: boolean,
   onProgress?: ProgressCallback,
   _onLog?: (message: string) => void,
   onStatus?: StatusCallback,
@@ -245,16 +245,14 @@ export async function convertWithFFmpeg(
   if (conversionActive) throw new FfmpegServerError('ERR_ENGINE_BUSY');
   conversionActive = true;
   const stopKeepingAwake = keepConversionAwake();
-  const outputName = `converted.${FORMAT_EXT[format] || format.toLowerCase()}`;
+  const outputFormat = FORMAT_EXT[format.toUpperCase()] || format.toLowerCase();
+  const outputName = `converted.${outputFormat}`;
   try {
     const form = new FormData();
     form.append('file', file, file.name);
-    form.append('outputFormat', format);
-    form.append('outputFilename', outputName);
-    form.append('isVideo', String(isVideo));
-    form.append('settings', JSON.stringify(settings));
-    onCommand?.(`POST ${API_ROOT}/convert\n\n${JSON.stringify({ outputFormat: format, outputFilename: outputName, isVideo, settings }, null, 2)}`);
-    const result = await postMedia('/convert', form, outputName, '外部FFmpegサーバーで変換中...', onProgress, onStatus);
+    form.append('format', outputFormat);
+    onCommand?.(`POST ${API_ROOT}/\n\n${JSON.stringify({ file: file.name, format: outputFormat }, null, 2)}`);
+    const result = await postMedia('/', form, outputName, '外部FFmpegサーバーで変換中...', onProgress, onStatus);
     onStatus?.('変換完了！');
     return result;
   } finally {
