@@ -250,7 +250,7 @@ export async function convertWithFFmpeg(
   const outputName = `converted.${outputFormat}`;
   try {
     if (!outputFormat) throw new FfmpegServerError('ERR_FORMAT_MISSING');
-    const settingsJson = JSON.stringify(settings ?? {});
+    const settingsJson = JSON.stringify({ ...(settings ?? {}), playbackCompatible: true, movflags: '+faststart', pixelFormat: 'yuv420p', videoTag: outputFormat === 'mp4' || outputFormat === 'mov' ? 'avc1' : undefined, brand: outputFormat === 'mp4' ? 'mp42' : undefined });
     const form = new FormData();
     // Text fields first so the server always parses `format` even before the file body.
     form.append('format', outputFormat);
