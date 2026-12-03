@@ -275,15 +275,26 @@ export async function convertWithFFmpeg(
       }
       return undefined;
     };
+    const s = settings ?? ({} as Partial<ConvertSettings>);
+    const num = (v?: string) => v ? (v.match(/[\d.]+/)?.[0]) : undefined;
+    const ch = s.channels === 'モノラル' ? '1' : s.channels === 'ステレオ' ? '2' : num(s.channels);
     const named: Record<string, string | undefined> = {
-      vcodec: argAfter('-c:v', '-vcodec'),
+      vcodec: _isVideo ? argAfter('-c:v', '-vcodec') : undefined,
+      pix_fmt: _isVideo ? (argAfter('-pix_fmt') ?? (s.pixelFormat && s.pixelFormat !== 'auto' ? s.pixelFormat.toLowerCase() : undefined)) : undefined,
+      aspect: _isVideo ? (argAfter('-aspect') ?? s.aspectRatio) : undefined,
+      resolution: _isVideo && s.resolutionW && s.resolutionH ? `${s.resolutionW}x${s.resolutionH}` : undefined,
+      video_bitrate: _isVideo ? argAfter('-b:v') : undefined,
+      fps: _isVideo ? (argAfter('-r') ?? num(s.framerate)) : undefined,
+      start_time: s.startTime ? String(s.startTime) : undefined,
+      end_time: s.endTime ? String(s.endTime) : undefined,
+      speed: s.speed && s.speed !== '1' ? num(s.speed) : undefined,
       acodec: argAfter('-c:a', '-acodec'),
-      resolution: _isVideo && settings?.resolutionW && settings?.resolutionH ? `${settings.resolutionW}x${settings.resolutionH}` : undefined,
-      video_bitrate: argAfter('-b:v'),
       audio_bitrate: argAfter('-b:a'),
-      fps: argAfter('-r'),
+      channels: argAfter('-ac') ?? ch,
+      sample_rate: argAfter('-ar') ?? num(s.frequency),
+      volume: s.volume && s.volume !== 'none' ? s.volume.replace(/db/i, '').trim() : undefined,
     };
-    for (const [key, value] of Object.entries(named)) if (value) form.append(key, value);
+    for (const [key, value] of Object.entries(named)) if (value && value.trim()) form.append(key, value);
     form.append('file', file, file.name);
     onCommand?.(`POST ${API_ROOT}/convert\n\n${JSON.stringify({ file: file.name, format: outputFormat, ...named, settings: userSettings, args: ffmpegArgs }, null, 2)}`);
     const result = await postMedia('/convert', form, outputName, '外部FFmpegサーバーで変換中...', onProgress, onStatus);
