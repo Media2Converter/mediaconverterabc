@@ -267,8 +267,25 @@ export async function convertWithFFmpeg(
     form.append('format', outputFormat);
     form.append('settings', settingsJson);
     form.append('args', JSON.stringify(ffmpegArgs));
+    // The server's OpenAPI accepts these named fields; send the user's choices in them.
+    const argAfter = (...flags: string[]) => {
+      for (const flag of flags) {
+        const i = ffmpegArgs.lastIndexOf(flag);
+        if (i >= 0 && i + 1 < ffmpegArgs.length) return ffmpegArgs[i + 1];
+      }
+      return undefined;
+    };
+    const named: Record<string, string | undefined> = {
+      vcodec: argAfter('-c:v', '-vcodec'),
+      acodec: argAfter('-c:a', '-acodec'),
+      resolution: _isVideo && settings?.resolutionW && settings?.resolutionH ? `${settings.resolutionW}x${settings.resolutionH}` : undefined,
+      video_bitrate: argAfter('-b:v'),
+      audio_bitrate: argAfter('-b:a'),
+      fps: argAfter('-r'),
+    };
+    for (const [key, value] of Object.entries(named)) if (value) form.append(key, value);
     form.append('file', file, file.name);
-    onCommand?.(`POST ${API_ROOT}/convert\n\n${JSON.stringify({ file: file.name, format: outputFormat, settings: userSettings, args: ffmpegArgs }, null, 2)}`);
+    onCommand?.(`POST ${API_ROOT}/convert\n\n${JSON.stringify({ file: file.name, format: outputFormat, ...named, settings: userSettings, args: ffmpegArgs }, null, 2)}`);
     const result = await postMedia('/convert', form, outputName, '外部FFmpegサーバーで変換中...', onProgress, onStatus);
     onStatus?.('変換完了！');
     return result;
