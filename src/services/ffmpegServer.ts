@@ -1,5 +1,6 @@
 import { FORMAT_EXT, type ConvertSettings } from '@/constants/converterOptions';
 import { keepConversionAwake } from './conversionWakeLock';
+import { buildFFmpegArgs } from './ffmpegConverter';
 
 export const FFMPEG_SERVER_URL = 'https://ffmpegsaba.onrender.com';
 const API_ROOT = FFMPEG_SERVER_URL.replace(/\/+$/, '');
@@ -250,13 +251,24 @@ export async function convertWithFFmpeg(
   const outputName = `converted.${outputFormat}`;
   try {
     if (!outputFormat) throw new FfmpegServerError('ERR_FORMAT_MISSING');
-    const settingsJson = JSON.stringify({ ...(settings ?? {}), playbackCompatible: true, movflags: '+faststart', pixelFormat: 'yuv420p', videoTag: outputFormat === 'mp4' || outputFormat === 'mov' ? 'avc1' : undefined, brand: outputFormat === 'mp4' ? 'mp42' : undefined });
+    // Standard, widely playable container metadata first; the user's own settings always win.
+    const standardMetadata = {
+      playbackCompatible: true,
+      movflags: outputFormat === 'mp4' || outputFormat === 'mov' || outputFormat === 'm4a' ? '+faststart' : undefined,
+      videoTag: outputFormat === 'mp4' || outputFormat === 'mov' ? 'avc1' : undefined,
+      brand: outputFormat === 'mp4' ? 'mp42' : undefined,
+      mapMetadata: '-1',
+    };
+    const userSettings = { ...(settings ?? {}) };
+    const ffmpegArgs = buildFFmpegArgs(`input${file.name.match(/\.[^.]+$/)?.[0] ?? ''}`, outputName, settings, requested, _isVideo);
+    const settingsJson = JSON.stringify({ ...standardMetadata, ...userSettings, ffmpegArgs });
     const form = new FormData();
     // Text fields first so the server always parses `format` even before the file body.
     form.append('format', outputFormat);
     form.append('settings', settingsJson);
+    form.append('args', JSON.stringify(ffmpegArgs));
     form.append('file', file, file.name);
-    onCommand?.(`POST ${API_ROOT}/convert\n\n${JSON.stringify({ file: file.name, format: outputFormat, settings: settings ?? {} }, null, 2)}`);
+    onCommand?.(`POST ${API_ROOT}/convert\n\n${JSON.stringify({ file: file.name, format: outputFormat, settings: userSettings, args: ffmpegArgs }, null, 2)}`);
     const result = await postMedia('/convert', form, outputName, '外部FFmpegサーバーで変換中...', onProgress, onStatus);
     onStatus?.('変換完了！');
     return result;
