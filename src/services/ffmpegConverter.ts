@@ -354,12 +354,7 @@ export function buildFFmpegArgs(
   const lowerFormat = format.toLowerCase();
 
   // Never hand FFmpeg a codec the container cannot hold (e.g. AAC inside .mp3)
-  if (!isCodecCompatible(format, settings.videoCodec, 'video')) {
-    settings = { ...settings, videoCodec: getCompatibleVideoCodecs(format)[0] || 'H.264' };
-  }
-  if (!isCodecCompatible(format, settings.audioCodec, 'audio')) {
-    settings = { ...settings, audioCodec: getCompatibleAudioCodecs(format)[0] || 'AAC' };
-  }
+  // The user's codec choice is always sent unchanged; the server reports incompatibilities.
 
   // Snap legacy / telephony codec settings (H.263, AMR, ADPCM G.72x ...) onto legal values
   settings = normalizeSpecialCodecSettings(settings, format, isVideo).settings;
@@ -385,7 +380,7 @@ export function buildFFmpegArgs(
     if (settings.videoCodec === 'copy') {
       args.push('-c:v', 'copy');
     } else {
-      const vCodec = CODEC_MAP[settings.videoCodec] || 'libx264';
+      const vCodec = CODEC_MAP[settings.videoCodec] || settings.videoCodec.toLowerCase();
       args.push('-c:v', vCodec);
 
       // Encoder speed / memory presets — single-threaded wasm on iPhone cannot
@@ -452,7 +447,7 @@ export function buildFFmpegArgs(
   } else if (settings.audioCodec === 'copy') {
     args.push('-c:a', 'copy');
   } else {
-    const aCodec = CODEC_MAP[settings.audioCodec] || 'aac';
+    const aCodec = CODEC_MAP[settings.audioCodec] || settings.audioCodec.toLowerCase();
     args.push('-c:a', aCodec);
 
     // AAC HE profile

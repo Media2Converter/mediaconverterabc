@@ -195,6 +195,7 @@ export function getCompatibleAudioCodecs(format: string | null): string[] {
 }
 
 export const CODEC_MAP: Record<string, string> = {
+  'DPCM': 'roq_dpcm',
   'AV1': 'libaom-av1', 'H.265': 'libx265', 'H.264': 'libx264', 'H.263': 'h263',
   'H.261': 'h261', 'H.320': 'h263', 'MPEG-4': 'mpeg4', 'DIVX': 'mpeg4', 'MJPEG': 'mjpeg',
   'OPUS': 'libopus', 'EAC3': 'eac3', 'AC3': 'ac3', 'AAC': 'aac',
