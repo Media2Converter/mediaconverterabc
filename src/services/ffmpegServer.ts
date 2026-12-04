@@ -9,6 +9,18 @@ type ProgressCallback = (percent: number) => void;
 type StatusCallback = (status: string) => void;
 type CommandCallback = (request: string) => void;
 
+/** Keep the user's pixel format authoritative in both request fields and FFmpeg args. */
+export function withSelectedPixelFormat(args: string[], settings: ConvertSettings) {
+  const value = settings.pixelFormat?.trim();
+  const pixelFormat = value && value !== 'auto' ? value : undefined;
+  const nextArgs = [...args];
+  if (pixelFormat) {
+    const index = nextArgs.lastIndexOf('-pix_fmt');
+    if (index >= 0 && index + 1 < nextArgs.length) nextArgs[index + 1] = pixelFormat;
+  }
+  return { args: nextArgs, pixelFormat };
+}
+
 export interface ServerMediaResult {
   url: string;
   filename: string;
@@ -260,7 +272,8 @@ export async function convertWithFFmpeg(
       mapMetadata: '-1',
     };
     const userSettings = { ...(settings ?? {}) };
-    const ffmpegArgs = buildFFmpegArgs(`input${file.name.match(/\.[^.]+$/)?.[0] ?? ''}`, outputName, settings, requested, _isVideo);
+    const baseArgs = buildFFmpegArgs(`input${file.name.match(/\.[^.]+$/)?.[0] ?? ''}`, outputName, settings, requested, _isVideo);
+    const { args: ffmpegArgs, pixelFormat: selectedPixelFormat } = withSelectedPixelFormat(baseArgs, settings);
     const settingsJson = JSON.stringify({ ...standardMetadata, ...userSettings, ffmpegArgs });
     const form = new FormData();
     // Text fields first so the server always parses `format` even before the file body.
@@ -280,7 +293,7 @@ export async function convertWithFFmpeg(
     const ch = s.channels === 'モノラル' ? '1' : s.channels === 'ステレオ' ? '2' : num(s.channels);
     const named: Record<string, string | undefined> = {
       vcodec: _isVideo ? argAfter('-c:v', '-vcodec') : undefined,
-      pix_fmt: _isVideo ? (argAfter('-pix_fmt') ?? (s.pixelFormat && s.pixelFormat !== 'auto' ? s.pixelFormat.toLowerCase() : undefined)) : undefined,
+      pix_fmt: _isVideo ? selectedPixelFormat : undefined,
       aspect: _isVideo ? (argAfter('-aspect') ?? s.aspectRatio) : undefined,
       resolution: _isVideo && s.resolutionW && s.resolutionH ? `${s.resolutionW}x${s.resolutionH}` : undefined,
       video_bitrate: _isVideo ? argAfter('-b:v') : undefined,

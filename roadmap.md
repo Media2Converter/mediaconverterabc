@@ -6,4 +6,9 @@
 - [x] Match the supplied conversion API: POST to `/` with only `file` and lowercase `format`, and download the returned Blob.
 - [x] Show conversion and repair failures in a native alert as エラーが発生しました。 followed by the returned error code.
 - [ ] Confirm the sample repair endpoint and multipart field names; blocked on the server's repair API specification.
-- Runtime checks are omitted at the user's request. Detailed conversion settings are not sent because the supplied API accepts only `file` and `format`.
+- Runtime checks are omitted at the user's request. Detailed conversion settings are sent in named multipart fields and FFmpeg args.
+
+## Selected pixel format and detail-settings accessibility
+- [x] Send the selected `pixelFormat` as `pix_fmt` and replace any generated `-pix_fmt` argument with that same selection.
+- [x] Remove the detail settings full-screen overlay close button and make the background inert and hidden from VoiceOver.
+- [x] Pixel-format unit tests pass; real-server and VoiceOver device checks are omitted to save credits.

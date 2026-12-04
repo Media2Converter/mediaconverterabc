@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Drawer as VaulDrawer } from 'vaul';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { ContextMenuChevron, useIOSSheetA11y, VOOverlayCloseButton } from './iosSheetUtils';
+import { ContextMenuChevron, useIOSSheetA11y } from './iosSheetUtils';
 import { IOSConfirmDialog } from './IOSComponents';
 import sheetSound from '@/assets/shinki-rokuon-3.m4a.asset.json';
 import {
@@ -610,14 +611,30 @@ export const DetailSettingsModal: React.FC<Props> = ({ open, onClose, settings, 
 
   useIOSSheetA11y(open && !closing, sheetRef);
 
+  // The sheet is portalled outside #root, so the whole background can be made
+  // unavailable to VoiceOver without hiding the sheet itself.
+  useEffect(() => {
+    if (!open) return;
+    const root = document.getElementById('root');
+    if (!root) return;
+    const previousAriaHidden = root.getAttribute('aria-hidden');
+    const previousInert = root.inert;
+    root.setAttribute('aria-hidden', 'true');
+    root.inert = true;
+    return () => {
+      root.inert = previousInert;
+      if (previousAriaHidden === null) root.removeAttribute('aria-hidden');
+      else root.setAttribute('aria-hidden', previousAriaHidden);
+    };
+  }, [open]);
+
   if (!rendered) return null;
 
   // iOS-style half-modal bottom sheet
-  return (
+  return createPortal(
     <>
-      <VOOverlayCloseButton onClose={() => requestClose()} />
       <div className="fixed inset-0 z-50 flex items-end justify-center pointer-events-none">
-        <div className={`absolute inset-0 bg-black/60 backdrop-blur-sm pointer-events-auto ${closing ? 'opacity-0 transition-opacity duration-300' : 'ios-fade-in'}`} onClick={() => requestClose()} />
+        <div aria-hidden="true" className={`absolute inset-0 bg-black/60 backdrop-blur-sm pointer-events-auto ${closing ? 'opacity-0 transition-opacity duration-300' : 'ios-fade-in'}`} onClick={() => requestClose()} />
         <div
           ref={sheetRef}
           aria-label="詳細設定 ダイアログ"
@@ -648,7 +665,8 @@ export const DetailSettingsModal: React.FC<Props> = ({ open, onClose, settings, 
         cancelLabel="キャンセル"
         destructive
       />
-    </>
+    </>,
+    document.body,
   );
 };
 
