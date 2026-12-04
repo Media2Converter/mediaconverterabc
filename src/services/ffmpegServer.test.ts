@@ -21,3 +21,11 @@ describe('conversion pixel format request', () => {
     expect(result.args).toEqual(args);
   });
 });
+
+import { withSupportedSampleRate } from './ffmpegServer';
+describe('aac sample rate', () => {
+  it('snaps 10000 Hz to 11025 Hz for aac', () => {
+    const r = withSupportedSampleRate(['-c:a', 'aac', '-ar', '10000', 'o.mp4']);
+    expect(r[3]).toBe('11025');
+  });
+});

@@ -21,6 +21,21 @@ export function withSelectedPixelFormat(args: string[], settings: ConvertSetting
   return { args: nextArgs, pixelFormat };
 }
 
+const AAC_RATES = [7350, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000];
+
+/** AAC rejects rates outside its table (e.g. 10000); snap -ar to the nearest supported rate. */
+export function withSupportedSampleRate(args: string[]): string[] {
+  const next = [...args];
+  const c = next.lastIndexOf('-c:a') >= 0 ? next.lastIndexOf('-c:a') : next.lastIndexOf('-acodec');
+  const codec = c >= 0 ? next[c + 1]?.toLowerCase() : '';
+  const i = next.lastIndexOf('-ar');
+  if (!codec || !/aac/.test(codec) || i < 0) return next;
+  const rate = Number(next[i + 1]);
+  if (!rate || AAC_RATES.includes(rate)) return next;
+  next[i + 1] = String(AAC_RATES.reduce((a, b) => Math.abs(b - rate) < Math.abs(a - rate) ? b : a));
+  return next;
+}
+
 export interface ServerMediaResult {
   url: string;
   filename: string;
@@ -273,7 +288,8 @@ export async function convertWithFFmpeg(
     };
     const userSettings = { ...(settings ?? {}) };
     const baseArgs = buildFFmpegArgs(`input${file.name.match(/\.[^.]+$/)?.[0] ?? ''}`, outputName, settings, requested, _isVideo);
-    const { args: ffmpegArgs, pixelFormat: selectedPixelFormat } = withSelectedPixelFormat(baseArgs, settings);
+    const { args: pixArgs, pixelFormat: selectedPixelFormat } = withSelectedPixelFormat(baseArgs, settings);
+    const ffmpegArgs = withSupportedSampleRate(pixArgs);
     const settingsJson = JSON.stringify({ ...standardMetadata, ...userSettings, ffmpegArgs });
     const form = new FormData();
     // Text fields first so the server always parses `format` even before the file body.
