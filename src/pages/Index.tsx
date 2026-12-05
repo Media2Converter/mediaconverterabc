@@ -8,9 +8,10 @@ import {
   type ConvertSettings, defaultSettings,
 } from '@/constants/converterOptions';
 import {
-  checkFfmpegServer, convertWithFFmpeg, repairSampleWithFFmpeg, requestAbort, resetFFmpeg,
+  checkFfmpegServer, repairSampleWithFFmpeg, requestAbort, resetFFmpeg,
   getFfmpegServerErrorCode, isFfmpegRequestCancelled,
 } from '@/services/ffmpegServer';
+import { convertWithMemorySegments } from '@/services/segmentedConversion';
 import { SAMPLE_MEDIA_ACCEPT, SAMPLE_REPAIR_ACTION, SAMPLE_REPAIR_GROUP, selectSampleMedia } from '@/services/sampleRepair';
 import { Button } from '@/components/ui/button';
 import { isUpdatePending, UPDATE_PENDING_EVENT } from '@/lib/appVersion';
@@ -635,15 +636,17 @@ const Index: React.FC = () => {
           setStatusMessage(`(${i + 1}/${files.length}) ${inputFile.name} を変換中...`);
         }
 
-        const result = await convertWithFFmpeg(
+        const result = await convertWithMemorySegments(
           inputFile,
           formatForFile,
           settings,
           fileIsVideo,
-          (pct) => setProgress(((i + pct / 100) / files.length) * 100),
-          undefined,
-          (status) => setStatusMessage(status),
-          (cmd) => setFfmpegCommand(cmd),
+          files.length === 1 ? videoDuration : undefined,
+          {
+            onProgress: (pct) => setProgress(((i + pct / 100) / files.length) * 100),
+            onStatus: (status) => setStatusMessage(status),
+            onCommand: (cmd) => setFfmpegCommand(cmd),
+          },
         );
 
         const cdfNum = String(cdfCounter).padStart(4, '0');

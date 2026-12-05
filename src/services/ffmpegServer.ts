@@ -61,9 +61,16 @@ export class FfmpegRequestCancelled extends Error {
 
 let activeCancel: (() => void) | null = null;
 let conversionActive = false;
+let abortVersion = 0;
 
 export function requestAbort(): void {
+  abortVersion++;
   activeCancel?.();
+}
+
+/** Lets the frontend joining phase observe the same cancellation as server requests. */
+export function getRequestAbortVersion(): number {
+  return abortVersion;
 }
 
 export function isFfmpegRequestCancelled(error: unknown): boolean {

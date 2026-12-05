@@ -7,3 +7,4 @@
 - Keep explicit sample repair separate from conversion and propagate failures, because unchanged input must never be presented as a repaired result.
 - Treat repair input and reference sample separately. The server must stream-copy only input video/audio packets into the reference container with reference global/track metadata, brand, track timescale and matching codec tags, without dropping packets and with regenerated, non-negative timestamps.
 - Hold a best-effort Screen Wake Lock for each server conversion or repair, reacquire it when visible, and release it on every exit; iOS still controls background suspension.
+- For memory-heavy joinable conversions, split the selected time range into ordered server requests and remux returned encoded packets in the frontend with Mediabunny; never decode or re-encode in the browser, and leave unsupported formats/codecs unsplit.

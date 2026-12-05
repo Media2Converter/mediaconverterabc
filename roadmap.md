@@ -12,3 +12,8 @@
 - [x] Send the selected `pixelFormat` as `pix_fmt` and replace any generated `-pix_fmt` argument with that same selection.
 - [x] Remove the detail settings full-screen overlay close button and make the background inert and hidden from VoiceOver.
 - [x] Pixel-format unit tests pass; real-server and VoiceOver device checks are omitted to save credits.
+
+## Memory-aware segmented conversion
+- [x] Estimate conversion RAM in the frontend and select 1, 2, 4 or 8 time-based segments at the 320/384/480MB thresholds.
+- [x] Convert segments sequentially on the external server and join returned encoded packets in order without browser FFmpeg or re-encoding; unsupported formats/codecs remain unsplit as confirmed by the user.
+- [ ] Add focused tests for thresholds, segment ranges and joining order; omit real-server runtime checks to save credits.
